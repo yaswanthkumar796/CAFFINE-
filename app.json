@@ -3,7 +3,8 @@
     "name": "CAFFINE",
     "slug": "caffine",
     "plugins": [
-      "expo-asset"
+      "expo-asset",
+      "expo-font"
     ]
   }
 }
