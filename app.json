@@ -2,11 +2,20 @@
   "expo": {
     "name": "CAFFINE",
     "slug": "caffine",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "android": {
       "package": "com.yaswanth.caffine"
     },
     "ios": {
       "bundleIdentifier": "com.yaswanth.caffine"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
     },
     "plugins": [
       "expo-asset",
