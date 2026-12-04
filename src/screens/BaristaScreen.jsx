@@ -108,10 +108,31 @@ export default function BaristaScreen() {
         }
         renderItem={({ item }) => {
           const action = NEXT_STATUS[item.status];
+          const isPaid = item.paymentStatus === 'Paid';
+          const payLabel = isPaid
+            ? 'PAID'
+            : item.paymentMethod === 'Pay at Counter'
+              ? 'PAY AT COUNTER'
+              : 'PENDING';
           return (
             <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
               <View style={styles.rowBetween}>
-                <Text style={[styles.token, { color: theme.text }]}>{item.pickupToken}</Text>
+                <View style={styles.tokenRow}>
+                  <Text style={[styles.token, { color: theme.text }]}>{item.pickupToken}</Text>
+                  <View
+                    style={[
+                      styles.payBadge,
+                      { backgroundColor: isPaid ? theme.success : theme.accentSoft },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.payBadgeText,
+                        { color: isPaid ? '#fff' : theme.accent },
+                      ]}>
+                      {payLabel}
+                    </Text>
+                  </View>
+                </View>
                 <Text style={[styles.status, { color: theme.accent }]}>{item.status}</Text>
               </View>
               <Text style={[styles.items, { color: theme.muted }]}>
@@ -164,9 +185,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  tokenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   token: {
     fontSize: 18,
     fontWeight: '800',
+  },
+  payBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  payBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   status: {
     fontSize: 13,

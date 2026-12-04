@@ -16,10 +16,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { RazorpayModal } from '../components/RazorpayModal';
 import { formatCustomizationsSummary } from '../config/customizations';
 import { useCart } from '../context/CartContext';
 import { createOrder } from '../services/orderService';
+import { createPaymentOrder, verifyPayment } from '../services/paymentService';
 import { getDeviceId } from '../utils/deviceId';
+
+const PAYMENT_METHODS = [
+  { id: 'Razorpay', label: 'Pay Online (UPI / Card)', icon: 'card-outline' },
+  { id: 'Pay at Counter', label: 'Pay at Counter', icon: 'cash-outline' },
+];
 
 export default function CartScreen({ navigation }) {
   const scheme = useColorScheme() ?? 'light';
@@ -27,8 +34,26 @@ export default function CartScreen({ navigation }) {
   const { items, subtotal, updateQuantity, removeFromCart, clearCart } = useCart();
 
   const [notes, setNotes] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Razorpay');
   const [submitting, setSubmitting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
+  const [paymentData, setPaymentData] = useState(null);
+  const [pendingOrder, setPendingOrder] = useState(null);
+
+  const finishOrder = async (finalOrder) => {
+    if (Platform.OS !== 'web') {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    clearCart();
+    setNotes('');
+    setPaymentData(null);
+    setPendingOrder(null);
+    navigation.navigate('OrderTracking', {
+      orderId: finalOrder._id,
+      initialOrder: finalOrder,
+    });
+  };
 
   const handlePlaceOrder = async () => {
     if (items.length === 0 || submitting) return;
@@ -39,6 +64,7 @@ export default function CartScreen({ navigation }) {
       const payload = {
         deviceId,
         notes: notes.trim(),
+        paymentMethod,
         items: items.map((item) => ({
           menuItemId: item.menuItemId,
           quantity: item.quantity,
@@ -47,17 +73,46 @@ export default function CartScreen({ navigation }) {
       };
 
       const order = await createOrder(payload);
-      if (Platform.OS !== 'web') {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+      if (paymentMethod === 'Pay at Counter') {
+        await finishOrder(order);
+        return;
       }
-      clearCart();
-      setNotes('');
-      navigation.navigate('OrderTracking', { orderId: order._id, initialOrder: order });
+
+      const rzpPayload = await createPaymentOrder(order._id);
+      setPendingOrder(order);
+      setPaymentData(rzpPayload);
     } catch (err) {
       setError(err.message);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handlePaymentSuccess = async (rzpResponse) => {
+    if (!pendingOrder) return;
+    try {
+      setVerifying(true);
+      setError('');
+      const result = await verifyPayment({
+        orderId: pendingOrder._id,
+        razorpay_order_id: rzpResponse.razorpay_order_id,
+        razorpay_payment_id: rzpResponse.razorpay_payment_id,
+        razorpay_signature: rzpResponse.razorpay_signature,
+      });
+      await finishOrder(result.order);
+    } catch (err) {
+      setPaymentData(null);
+      setError(err.message);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handlePaymentCancel = (reason) => {
+    setPaymentData(null);
+    setPendingOrder(null);
+    setError(reason || 'Payment cancelled. Your cart is still saved.');
   };
 
   if (items.length === 0) {
@@ -122,16 +177,57 @@ export default function CartScreen({ navigation }) {
           </View>
         )}
         ListFooterComponent={
-          <View style={[styles.notesBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Text style={[styles.notesLabel, { color: theme.text }]}>Barista Notes (optional)</Text>
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Extra hot, light ice, name on cup..."
-              placeholderTextColor={theme.muted}
-              maxLength={250}
-              style={[styles.notesInput, { color: theme.text }]}
-            />
+          <View style={{ gap: 12 }}>
+            <View style={[styles.notesBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <Text style={[styles.notesLabel, { color: theme.text }]}>Payment Method</Text>
+              <View style={styles.paymentList}>
+                {PAYMENT_METHODS.map((pm) => {
+                  const active = paymentMethod === pm.id;
+                  return (
+                    <TouchableOpacity
+                      key={pm.id}
+                      onPress={() => setPaymentMethod(pm.id)}
+                      style={[
+                        styles.paymentOption,
+                        {
+                          borderColor: active ? theme.accent : theme.border,
+                          backgroundColor: active ? theme.accentSoft : theme.background,
+                        },
+                      ]}>
+                      <Ionicons
+                        name={pm.icon}
+                        size={18}
+                        color={active ? theme.accent : theme.muted}
+                      />
+                      <Text
+                        style={[
+                          styles.paymentLabel,
+                          { color: active ? theme.accent : theme.text },
+                        ]}>
+                        {pm.label}
+                      </Text>
+                      <Ionicons
+                        name={active ? 'radio-button-on' : 'radio-button-off'}
+                        size={18}
+                        color={active ? theme.accent : theme.muted}
+                      />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={[styles.notesBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
+              <Text style={[styles.notesLabel, { color: theme.text }]}>Barista Notes (optional)</Text>
+              <TextInput
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Extra hot, light ice, name on cup..."
+                placeholderTextColor={theme.muted}
+                maxLength={250}
+                style={[styles.notesInput, { color: theme.text }]}
+              />
+            </View>
           </View>
         }
       />
@@ -148,10 +244,20 @@ export default function CartScreen({ navigation }) {
           {submitting ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.checkoutBtnText}>Place Order</Text>
+            <Text style={styles.checkoutBtnText}>
+              {paymentMethod === 'Razorpay' ? 'Pay & Place Order' : 'Place Order'}
+            </Text>
           )}
         </TouchableOpacity>
       </View>
+
+      <RazorpayModal
+        visible={Boolean(paymentData)}
+        paymentData={paymentData}
+        verifying={verifying}
+        onSuccess={handlePaymentSuccess}
+        onCancel={handlePaymentCancel}
+      />
     </SafeAreaView>
   );
 }
@@ -230,12 +336,28 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 14,
     padding: 12,
-    marginTop: 4,
   },
   notesLabel: {
     fontSize: 13,
     fontWeight: '700',
-    marginBottom: 6,
+    marginBottom: 8,
+  },
+  paymentList: {
+    gap: 8,
+  },
+  paymentOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  paymentLabel: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
   },
   notesInput: {
     fontSize: 14,
@@ -258,7 +380,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   checkoutBtn: {
-    paddingHorizontal: 28,
+    paddingHorizontal: 22,
     paddingVertical: 14,
     borderRadius: 12,
   },

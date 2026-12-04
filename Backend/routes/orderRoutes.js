@@ -21,7 +21,10 @@ async function generatePickupToken() {
 // POST /orders - Create a new order with server-verified pricing
 router.post("/", async (req, res, next) => {
   try {
-    const { deviceId, items, notes = "" } = req.body;
+    const { deviceId, items, notes = "", paymentMethod = "Razorpay" } = req.body;
+    const validPaymentMethod = ["Razorpay", "Pay at Counter"].includes(paymentMethod)
+      ? paymentMethod
+      : "Razorpay";
 
     if (!deviceId || typeof deviceId !== "string") {
       return res.status(400).json({ error: "deviceId is required" });
@@ -84,6 +87,8 @@ router.post("/", async (req, res, next) => {
       totalAmount,
       notes: String(notes || "").slice(0, 250),
       status: "Placed",
+      paymentMethod: validPaymentMethod,
+      paymentStatus: "Pending",
     });
 
     const io = req.app.get("io");

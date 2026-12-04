@@ -88,6 +88,24 @@ const orderSchema = new mongoose.Schema(
       enum: ORDER_STATUSES,
       default: "Placed",
     },
+    paymentMethod: {
+      type: String,
+      enum: ["Razorpay", "Pay at Counter"],
+      default: "Razorpay",
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["Pending", "Paid", "Failed"],
+      default: "Pending",
+    },
+    razorpayOrderId: {
+      type: String,
+      default: "",
+    },
+    razorpayPaymentId: {
+      type: String,
+      default: "",
+    },
   },
   { timestamps: true }
 );

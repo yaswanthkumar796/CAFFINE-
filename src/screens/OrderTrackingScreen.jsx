@@ -72,6 +72,15 @@ export default function OrderTrackingScreen({ route }) {
     );
   }
 
+  const isPaid = order.paymentStatus === 'Paid';
+  const paymentBadgeLabel = isPaid
+    ? 'PAID'
+    : order.paymentStatus === 'Failed'
+      ? 'PAYMENT FAILED'
+      : order.paymentMethod === 'Pay at Counter'
+        ? 'PAY AT COUNTER'
+        : 'PAYMENT PENDING';
+
   return (
     <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -81,6 +90,13 @@ export default function OrderTrackingScreen({ route }) {
           <Text style={styles.tokenLabel}>PICKUP TOKEN</Text>
           <Text style={styles.tokenValue}>{order.pickupToken}</Text>
           <Text style={styles.tokenHint}>Show this code at the CAFFINE counter</Text>
+          <View
+            style={[
+              styles.paymentBadge,
+              { backgroundColor: isPaid ? theme.success : theme.accent },
+            ]}>
+            <Text style={styles.paymentBadgeText}>{paymentBadgeLabel}</Text>
+          </View>
         </View>
 
         <OrderStatusStepper status={order.status} />
@@ -151,6 +167,18 @@ const styles = StyleSheet.create({
   tokenHint: {
     color: '#f5ebe0',
     fontSize: 13,
+  },
+  paymentBadge: {
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  paymentBadgeText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.8,
   },
   summaryCard: {
     borderRadius: 16,

@@ -7,6 +7,7 @@ const { Server } = require("socket.io");
 
 const menuRoutes = require("./routes/menuRoutes");
 const orderRoutes = require("./routes/orderRoutes");
+const paymentRoutes = require("./routes/paymentRoutes");
 const { notFoundHandler, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
@@ -50,6 +51,7 @@ app.get("/health", (req, res) => {
 
 app.use("/menu", menuRoutes);
 app.use("/orders", orderRoutes);
+app.use("/payments", paymentRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
