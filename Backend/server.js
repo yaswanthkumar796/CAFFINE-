@@ -1,69 +1,58 @@
 require("dotenv").config();
+const http = require("http");
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const { Server } = require("socket.io");
+
+const menuRoutes = require("./routes/menuRoutes");
+const orderRoutes = require("./routes/orderRoutes");
+const { notFoundHandler, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: "*",
+    methods: ["GET", "POST", "PATCH"],
+  },
+});
+
+app.set("io", io);
+
 app.use(cors());
 app.use(express.json());
 
-// ✅ MongoDB Connection
+// MongoDB Connection
 const mongoUri = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/caffine_db";
 mongoose
   .connect(mongoUri)
   .then(() => console.log("✅ Connected to MongoDB"))
   .catch((err) => console.log("❌ MongoDB connection failed:", err.message));
 
-// ✅ Schema
-const menuSchema = new mongoose.Schema({
-  name: String,
-  category: String,
-  price: Number,
-  inStock: { type: Boolean, default: true },
-  image: String,
-});
-
-// ✅ Model
-const MenuItem = mongoose.model("MenuItem", menuSchema);
-
-// ✅ Routes
-
-// Add multiple items
-app.post("/menu", async (req, res) => {
-  try {
-    const items = req.body;
-    if (!Array.isArray(items)) {
-      return res.status(400).json({ error: "Request body must be an array of items" });
+// Socket.IO rooms for live order tracking and Barista queue
+io.on("connection", (socket) => {
+  socket.on("join:order", (orderId) => {
+    if (orderId) {
+      socket.join(`order:${orderId}`);
     }
+  });
 
-    await MenuItem.insertMany(items);
-    res.json({ message: "✅ Items added successfully!" });
-  } catch (err) {
-    res.status(500).json({ error: "Error adding items", details: err.message });
-  }
+  socket.on("join:barista", () => {
+    socket.join("barista");
+  });
 });
 
-// Get all items
-app.get("/menu", async (req, res) => {
-  try {
-    const items = await MenuItem.find();
-    res.json(items);
-  } catch {
-    res.status(500).json({ error: "Error fetching menu" });
-  }
+// Health & API Routes
+app.get("/health", (req, res) => {
+  res.json({ status: "ok", service: "caffine-backend" });
 });
 
-// Get one random available item
-app.get("/menu/random", async (req, res) => {
-  try {
-    const items = await MenuItem.find({ inStock: true });
-    const random = items[Math.floor(Math.random() * items.length)];
-    res.json(random);
-  } catch {
-    res.status(500).json({ error: "Error fetching random item" });
-  }
-});
+app.use("/menu", menuRoutes);
+app.use("/orders", orderRoutes);
 
-// ✅ Start Server
+app.use(notFoundHandler);
+app.use(errorHandler);
+
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`☕ CAFFINE server running on port ${PORT}`));
+server.listen(PORT, () => console.log(`☕ CAFFINE server running on port ${PORT}`));

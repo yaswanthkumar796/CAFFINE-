@@ -1,170 +1,255 @@
-// src/screens/HomeScreen.js
-import axios from "axios";
-import { useEffect, useState } from "react";
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
+  RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
-} from "react-native";
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { CategoryFilter } from '../components/CategoryFilter';
+import { DrinkCard } from '../components/DrinkCard';
+import { ErrorBanner } from '../components/ErrorBanner';
+import { useFavorites } from '../context/FavoritesContext';
+import { fetchMenu, fetchRandomDrink } from '../services/menuService';
 
-export default function HomeScreen() {
+export default function HomeScreen({ navigation }) {
+  const scheme = useColorScheme() ?? 'light';
+  const theme = Colors[scheme];
+  const { isFavorite, toggleFavorite } = useFavorites();
+
   const [menu, setMenu] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const [randomItem, setRandomItem] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [surpriseLoading, setSurpriseLoading] = useState(false);
 
-  const fetchMenu = async () => {
+  const loadMenu = useCallback(async (isRefresh = false) => {
     try {
-      const res = await axios.get("http://localhost:3000/menu");
-      setMenu(res.data);
+      setError('');
+      if (!isRefresh) setLoading(true);
+      const data = await fetchMenu();
+      setMenu(data);
     } catch (err) {
-      console.error("Error fetching menu:", err);
+      setError(err.message);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
-
-  const fetchRandom = async () => {
-    try {
-      const res = await axios.get("http://localhost:3000/menu/random");
-      setRandomItem(res.data);
-    } catch (err) {
-      console.error("Error fetching random item:", err);
-    }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchMenu();
-  }, []);
+    loadMenu();
+  }, [loadMenu]);
+
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(menu.map((item) => item.category).filter(Boolean)));
+    return ['All', ...unique];
+  }, [menu]);
+
+  const filteredMenu = useMemo(() => {
+    return menu.filter((item) => {
+      const matchesCat =
+        selectedCategory === 'All' ||
+        item.category?.toLowerCase() === selectedCategory.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        item.name?.toLowerCase().includes(q) ||
+        item.category?.toLowerCase().includes(q) ||
+        item.description?.toLowerCase().includes(q);
+      return matchesCat && matchesSearch;
+    });
+  }, [menu, selectedCategory, searchQuery]);
+
+  const handleSurpriseMe = async () => {
+    try {
+      setSurpriseLoading(true);
+      setError('');
+      const drink = await fetchRandomDrink();
+      navigation.navigate('DrinkDetail', { drink });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSurpriseLoading(false);
+    }
+  };
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#d2691e" />
-        <Text style={styles.loadingText}>Loading Menu...</Text>
-      </View>
+      <SafeAreaView style={[styles.center, { backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.accent} />
+        <Text style={[styles.loadingText, { color: theme.muted }]}>Brewing CAFFINE menu...</Text>
+      </SafeAreaView>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>☕ CAFFINE Menu</Text>
+    <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
+      <View style={styles.header}>
+        <View>
+          <Text style={[styles.title, { color: theme.text }]}>☕ CAFFINE</Text>
+          <Text style={[styles.subtitle, { color: theme.muted }]}>
+            Freshly roasted, crafted to order
+          </Text>
+        </View>
+        <TouchableOpacity
+          onPress={handleSurpriseMe}
+          disabled={surpriseLoading}
+          style={[styles.surpriseBtn, { backgroundColor: theme.accent }]}>
+          {surpriseLoading ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <>
+              <Ionicons name="sparkles" size={16} color="#fff" />
+              <Text style={styles.surpriseText}>Surprise Me</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
 
-      <FlatList
-        data={menu}
-        keyExtractor={(item) => item._id}
-        numColumns={2}
-        columnWrapperStyle={{ justifyContent: "space-between" }}
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <Image source={{ uri: item.image }} style={styles.image} />
-            <Text style={styles.name}>{item.name}</Text>
-            <Text style={styles.category}>{item.category}</Text>
-            {item.inStock ? (
-              <Text style={styles.price}>Rs. {item.price}</Text>
-            ) : (
-              <Text style={styles.outOfStock}>Out of Stock</Text>
-            )}
-          </View>
+      <View style={[styles.searchBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        <Ionicons name="search" size={18} color={theme.muted} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search espresso, iced latte, pastry..."
+          placeholderTextColor={theme.muted}
+          style={[styles.searchInput, { color: theme.text }]}
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity onPress={() => setSearchQuery('')}>
+            <Ionicons name="close-circle" size={18} color={theme.muted} />
+          </TouchableOpacity>
         )}
+      </View>
+
+      <CategoryFilter
+        categories={categories}
+        selected={selectedCategory}
+        onSelect={setSelectedCategory}
       />
 
-      <TouchableOpacity style={styles.button} onPress={fetchRandom}>
-        <Text style={styles.buttonText}>🎁 Surprise Me</Text>
-      </TouchableOpacity>
+      <ErrorBanner message={error} onRetry={() => loadMenu()} />
 
-      {randomItem && (
-        <View style={styles.surpriseCard}>
-          <Image source={{ uri: randomItem.image }} style={styles.surpriseImage} />
-          <Text style={styles.name}>{randomItem.name}</Text>
-          <Text style={styles.category}>{randomItem.category}</Text>
-          <Text style={styles.price}>Rs. {randomItem.price}</Text>
-        </View>
-      )}
-    </View>
+      <FlatList
+        data={filteredMenu}
+        keyExtractor={(item) => item._id}
+        numColumns={2}
+        columnWrapperStyle={styles.columnWrapper}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadMenu(true);
+            }}
+            tintColor={theme.accent}
+          />
+        }
+        renderItem={({ item }) => (
+          <DrinkCard
+            item={item}
+            isFavorite={isFavorite(item._id)}
+            onToggleFavorite={() => toggleFavorite(item._id)}
+            onPress={() => navigation.navigate('DrinkDetail', { drink: item })}
+          />
+        )}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <Ionicons name="cafe-outline" size={40} color={theme.muted} />
+            <Text style={[styles.emptyText, { color: theme.muted }]}>
+              No drinks match your filter.
+            </Text>
+          </View>
+        }
+      />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f2ebe3",
-    padding: 20,
-    paddingTop: 60,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "bold",
-    color: "#5c3c1a",
-    textAlign: "center",
-    marginBottom: 20,
-  },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 15,
-    padding: 10,
-    marginBottom: 15,
-    width: "48%",
-    alignItems: "center",
-    elevation: 3,
-  },
-  image: {
-    width: 100,
-    height: 100,
-    borderRadius: 10,
-  },
-  name: {
-    fontWeight: "bold",
-    color: "#3e2723",
-    marginTop: 10,
-  },
-  category: {
-    color: "#795548",
-  },
-  price: {
-    color: "#d2691e",
-    fontWeight: "bold",
-    marginTop: 5,
-  },
-  outOfStock: {
-    color: "red",
-    fontWeight: "bold",
-    marginTop: 5,
-  },
-  button: {
-    backgroundColor: "#d2691e",
-    padding: 15,
-    borderRadius: 10,
-    alignItems: "center",
-    marginTop: 10,
-  },
-  buttonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  surpriseCard: {
-    backgroundColor: "#fff7e6",
-    borderRadius: 15,
-    padding: 20,
-    alignItems: "center",
-    marginTop: 20,
-  },
-  surpriseImage: {
-    width: 120,
-    height: 120,
-    borderRadius: 10,
+    paddingHorizontal: 16,
   },
   center: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   loadingText: {
-    marginTop: 10,
-    color: "#5c3c1a",
+    marginTop: 12,
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    marginBottom: 14,
+  },
+  title: {
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  subtitle: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  surpriseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  surpriseText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    padding: 0,
+  },
+  columnWrapper: {
+    justifyContent: 'space-between',
+  },
+  listContent: {
+    paddingBottom: 24,
+  },
+  emptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
+    gap: 10,
+  },
+  emptyText: {
+    fontSize: 15,
   },
 });
