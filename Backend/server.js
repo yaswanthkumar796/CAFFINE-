@@ -10,18 +10,50 @@ const orderRoutes = require("./routes/orderRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const { notFoundHandler, errorHandler } = require("./middleware/errorHandler");
 
+const allowedEnvOrigins = (process.env.CLIENT_URL || "")
+  .split(",")
+  .map((url) => url.trim())
+  .filter(Boolean);
+
+const localOriginPatterns = [
+  /^http:\/\/localhost(:\d+)?$/i,
+  /^http:\/\/127\.0\.0\.1(:\d+)?$/i,
+  /^exp:\/\//i,
+];
+
+function corsOriginValidator(origin, callback) {
+  // Allow native apps, cURL, Render health checks (no Origin header)
+  if (!origin) {
+    return callback(null, true);
+  }
+  // Allow all origins by default if CLIENT_URL is not configured yet
+  if (allowedEnvOrigins.length === 0 || allowedEnvOrigins.includes("*")) {
+    return callback(null, true);
+  }
+  if (
+    allowedEnvOrigins.includes(origin) ||
+    localOriginPatterns.some((pattern) => pattern.test(origin))
+  ) {
+    return callback(null, true);
+  }
+  return callback(new Error(`CORS blocked for origin: ${origin}`));
+}
+
+const corsOptions = {
+  origin: corsOriginValidator,
+  methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: {
-    origin: "*",
-    methods: ["GET", "POST", "PATCH"],
-  },
+  cors: corsOptions,
 });
 
 app.set("io", io);
 
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(express.json());
 
 // MongoDB Connection

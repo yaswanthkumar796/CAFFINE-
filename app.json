@@ -2,6 +2,12 @@
   "expo": {
     "name": "CAFFINE",
     "slug": "caffine",
+    "android": {
+      "package": "com.yaswanth.caffine"
+    },
+    "ios": {
+      "bundleIdentifier": "com.yaswanth.caffine"
+    },
     "plugins": [
       "expo-asset",
       "expo-font"
