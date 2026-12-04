@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "CAFFINE",
+    "slug": "caffine",
+    "plugins": [
+      "expo-asset"
+    ]
+  }
+}
